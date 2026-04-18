@@ -14,7 +14,8 @@ import org.json.JSONObject
  */
 class RepairAssistantManager(
     private val gemmaManager: GemmaInferenceManager,
-    private val arOverlayManager: ArOverlayManager
+    private val arOverlayManager: ArOverlayManager,
+    private val ttsManager: TtsManager? = null
 ) {
 
     // Task State
@@ -69,8 +70,15 @@ class RepairAssistantManager(
             val anchorY = json.optDouble("anchor_y", -1.0)
 
             _nextStep.value = buildString {
-                if (hazard.isNotEmpty() && hazard != "none") append("⚠️ HAZARD: $hazard\n")
+                if (hazard.isNotEmpty() && hazard != "none") {
+                    append("⚠️ HAZARD: $hazard\n")
+                    ttsManager?.speak("Hazard detected: $hazard")
+                }
                 append(nextStep)
+            }
+            
+            if (nextStep.isNotEmpty()) {
+                ttsManager?.speak(nextStep)
             }
 
             if (anchorX >= 0 && anchorY >= 0) {

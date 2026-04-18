@@ -15,6 +15,7 @@ import com.gemmasight.core.CameraManager
 import com.gemmasight.core.ContextualSentinelManager
 import com.gemmasight.core.RepairAssistantManager
 import com.gemmasight.core.SocialLensManager
+import com.gemmasight.core.TtsManager
 import com.gemmasight.databinding.ActivityMainBinding
 import com.gemmasight.inference.GemmaInferenceManager
 import com.gemmasight.memory.InMemoryVectorStore
@@ -40,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repairAssistantManager: RepairAssistantManager
     private lateinit var sentinelManager: ContextualSentinelManager
     private lateinit var beaconManager: AcousticBeaconManager
+    private lateinit var ttsManager: TtsManager
 
     private var isInferenceRunning = false
 
@@ -60,7 +62,8 @@ class MainActivity : AppCompatActivity() {
         memoryRepository = MemoryRepository(gemmaManager, vectorStore)
         
         socialLensManager = SocialLensManager(gemmaManager, vectorStore)
-        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager)
+        ttsManager = TtsManager(this)
+        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager, ttsManager)
         sentinelManager = ContextualSentinelManager(this, gemmaManager)
         beaconManager = AcousticBeaconManager(this)
 
@@ -194,6 +197,7 @@ class MainActivity : AppCompatActivity() {
         gemmaManager.close()
         sentinelManager.stopSentinel()
         memoryManager.close()
+        ttsManager.release()
     }
 
     companion object {
