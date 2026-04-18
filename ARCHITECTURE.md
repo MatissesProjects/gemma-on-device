@@ -17,12 +17,13 @@ The system is partitioned into independent "Tracks" coordinated by the `MainActi
 - **TRK-001 (Core Vision Engine):** Managed by `GemmaInferenceManager`. Handles model lifecycle and multimodal (Image/Text/Audio) reasoning.
 - **TRK-002 (Sensor Fusion):** Managed by `SpatialManager`. Synchronizes 6-axis IMU, Magnetometer, and Fused Location (GPS) into a prompt-ready context string.
 - **TRK-003 (AR Overlay):** Managed by `ArOverlayManager`. Transforms 2D AI detections into 3D persistent world-space anchors via ARCore.
+- **TTS Engine:** Managed by `TtsManager`. Provides verbal feedback and guidance for interactive tracks.
 
 ### Intelligence & Memory Layer
 - **TRK-004 (Visual RAG):** Managed by `MemoryRepository`. Uses an abstraction (`IVectorStore`) to decouple semantic storage from the underlying database (ObjectBox for production, InMemory for testing).
 
 ### Multimodal Application Tracks
-- **TRK-005 (GuidedHand):** `RepairAssistantManager`. Interactive task guidance using vision + "Acoustic Diagnostics" (hearing mechanical failure).
+- **TRK-005 (GuidedHand):** `RepairAssistantManager`. Interactive task guidance using vision + "Acoustic Diagnostics" (hearing mechanical failure). Maintains a step-by-step state machine with verbal repetition support.
 - **TRK-006 (AcousticBeacon):** `AcousticBeaconManager`. Sonifies the physical world via 3D audio pings for accessibility navigation.
 - **TRK-007 (Contextual Sentinel):** `ContextualSentinelManager`. Low-power ambient monitor that wakes the camera for visual verification upon detecting acoustic anomalies (e.g., glass breaking).
 - **TRK-008 (SocialLens):** `SocialLensManager`. Multimodal social memory. Recognizes faces and recalls past conversation "gists" from the local vector store.

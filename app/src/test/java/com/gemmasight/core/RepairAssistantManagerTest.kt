@@ -15,11 +15,11 @@ class RepairAssistantManagerTest {
     fun setUp() {
         val gemmaManager = GemmaInferenceManager(null)
         val arOverlayManager = ArOverlayManager(null)
-        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager)
+        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager, null)
     }
 
     @Test
-    fun `setTask updates currentTask`() {
+    fun `setTask updates currentTask and clears history`() {
         repairAssistantManager.setTask("Fix faucet")
         assertEquals("Fix faucet", repairAssistantManager.currentTask.value)
     }

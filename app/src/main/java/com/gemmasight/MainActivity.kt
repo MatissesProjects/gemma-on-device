@@ -96,6 +96,19 @@ class MainActivity : AppCompatActivity() {
                 binding.inferenceOutput.text = alert
             }
         }
+
+        // Listen for Audio Anomalies for Track 5 (Repair)
+        lifecycleScope.launch {
+            sentinelManager.audioAnomalies.collectLatest { amplitude ->
+                if (repairAssistantManager.currentTask.value != null) {
+                    Log.d(TAG, "Repair Diagnostic: High sound level detected ($amplitude)")
+                    // Trigger a specialized analysis with acoustic context
+                    cameraManager.getLatestBitmap()?.let { bitmap ->
+                        repairAssistantManager.analyzeScene(bitmap, "High noise/mechanical sound detected")
+                    }
+                }
+            }
+        }
     }
 
     private fun startSystem() {

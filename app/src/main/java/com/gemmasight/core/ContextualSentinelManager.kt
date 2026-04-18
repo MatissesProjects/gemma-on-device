@@ -27,6 +27,9 @@ class ContextualSentinelManager(
     private val _safetyAlerts = MutableSharedFlow<String>(replay = 0)
     val safetyAlerts: SharedFlow<String> = _safetyAlerts
 
+    private val _audioAnomalies = MutableSharedFlow<Int>(replay = 0)
+    val audioAnomalies: SharedFlow<Int> = _audioAnomalies
+
     private var audioRecord: AudioRecord? = null
     private var isMonitoring = false
     private var monitoringJob: Job? = null
@@ -80,6 +83,7 @@ class ContextualSentinelManager(
 
         if (maxAmplitude > ANOMALY_THRESHOLD) {
             Log.d(TAG, "Audio Anomaly Detected: Amplitude $maxAmplitude")
+            _audioAnomalies.emit(maxAmplitude)
             // In a real implementation, we would trigger a Camera burst here
             // and call verifyWithVision(capturedBitmap)
         }

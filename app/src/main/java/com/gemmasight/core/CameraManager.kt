@@ -25,6 +25,7 @@ class CameraManager(
 
     private var cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var imageAnalysis: ImageAnalysis? = null
+    private var latestBitmap: Bitmap? = null
 
     /**
      * Starts the camera and binds it to the lifecycle.
@@ -47,6 +48,7 @@ class CameraManager(
             imageAnalysis?.setAnalyzer(cameraExecutor) { imageProxy ->
                 val bitmap = imageProxy.toBitmap()
                 if (bitmap != null) {
+                    latestBitmap = bitmap
                     onFrameAnalyzed(bitmap)
                 }
                 imageProxy.close()
@@ -77,6 +79,11 @@ class CameraManager(
     fun stopCamera() {
         cameraExecutor.shutdown()
     }
+
+    /**
+     * Returns the latest captured bitmap.
+     */
+    fun getLatestBitmap(): Bitmap? = latestBitmap
 
     /**
      * Extension function to convert ImageProxy to Bitmap.
