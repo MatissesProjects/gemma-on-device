@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
             runInference(bitmap)
         }
         cameraManager.startCamera()
+        spatialManager.startSensing()
     }
 
     private fun runInference(bitmap: Bitmap) {
@@ -73,7 +74,9 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isInferenceRunning = true
             try {
-                // val response = gemmaManager.generateResponse("Describe what you see in this scene for safety.", bitmap)
+                val spatialContext = spatialManager.getSpatialPromptContext()
+                val prompt = "Current Context: $spatialContext. Describe this scene and identify any hazards for my path."
+                // val response = gemmaManager.generateResponse(prompt, bitmap)
                 // Log.d(TAG, "Inference Response: $response")
             } catch (e: Exception) {
                 Log.e(TAG, "Inference failed", e)
