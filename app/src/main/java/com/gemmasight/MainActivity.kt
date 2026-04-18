@@ -54,8 +54,9 @@ class MainActivity : AppCompatActivity() {
         
         // Initialize Memory & Tracks
         memoryManager = MemoryManager(this)
-        // Using InMemoryVectorStore for now until ObjectBox is fully generated
-        val vectorStore = InMemoryVectorStore() 
+        memoryManager.initialize()
+        
+        val vectorStore = memoryManager.vectorStore ?: InMemoryVectorStore()
         memoryRepository = MemoryRepository(gemmaManager, vectorStore)
         
         socialLensManager = SocialLensManager(gemmaManager, vectorStore)

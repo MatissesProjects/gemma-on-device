@@ -6,6 +6,8 @@ import com.gemmasight.spatial.ArOverlayManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+import org.json.JSONObject
+
 /**
  * RepairAssistantManager manages the state and logic for TRK-005 (GuidedHand).
  * It coordinates vision, AR, and reasoning for interactive repair tasks.
@@ -49,12 +51,34 @@ class RepairAssistantManager(
     }
 
     private fun parseInferenceResult(jsonResponse: String) {
-        // In a real implementation, use a JSON parser like Gson or Kotlin Serialization
-        // For now, we update the state and place an anchor if coordinates exist
-        _nextStep.value = "AI Response: $jsonResponse"
-        
-        // Example: if coordinates were parsed
-        // arOverlayManager.anchorAtScreenPoint(x, y)
+        try {
+            // Find the start and end of the JSON object in case there's surrounding text
+            val start = jsonResponse.indexOf("{")
+            val end = jsonResponse.lastIndexOf("}")
+            if (start == -1 || end == -1) {
+                _nextStep.value = jsonResponse
+                return
+            }
+            val jsonStr = jsonResponse.substring(start, end + 1)
+            val json = JSONObject(jsonStr)
+            
+            val status = json.optString("status")
+            val hazard = json.optString("hazard")
+            val nextStep = json.optString("next_step")
+            val anchorX = json.optDouble("anchor_x", -1.0)
+            val anchorY = json.optDouble("anchor_y", -1.0)
+
+            _nextStep.value = buildString {
+                if (hazard.isNotEmpty() && hazard != "none") append("⚠️ HAZARD: $hazard\n")
+                append(nextStep)
+            }
+
+            if (anchorX >= 0 && anchorY >= 0) {
+                arOverlayManager.anchorAtScreenPoint(anchorX.toFloat(), anchorY.toFloat())
+            }
+        } catch (e: Exception) {
+            _nextStep.value = "AI Response: $jsonResponse"
+        }
     }
 
     /**

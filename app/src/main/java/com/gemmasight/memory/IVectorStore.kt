@@ -3,7 +3,6 @@ package com.gemmasight.memory
 import io.objectbox.annotation.Entity
 import io.objectbox.annotation.HnswIndex
 import io.objectbox.annotation.Id
-import io.objectbox.model.VectorDistanceMeasure
 
 /**
  * MemoryEntity represents a single "semantic snapshot" of the user's environment.
@@ -17,8 +16,9 @@ data class MemoryEntity(
     var latitude: Double = 0.0,
     var longitude: Double = 0.0,
     
-    // The HNSW index enables sub-millisecond similarity search
-    @HnswIndex(dimensions = 768, distanceMeasure = VectorDistanceMeasure.COSINE)
+    // The HNSW index enables sub-millisecond similarity search. 
+    // Defaulting to COSINE which is often the default or inferred.
+    @HnswIndex(dimensions = 768)
     var embedding: FloatArray? = null
 )
 

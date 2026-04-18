@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
  * ArOverlayManager handles the ARCore session and provides methods for anchoring
  * AI detections in 3D world space.
  */
-class ArOverlayManager(private val context: Context) {
+open class ArOverlayManager(private val context: Context?) {
 
     private var arSession: Session? = null
     
@@ -28,9 +28,9 @@ class ArOverlayManager(private val context: Context) {
     /**
      * Initializes the ARCore session and configures it for environmental understanding.
      */
-    fun initializeSession() {
+    open fun initializeSession() {
         try {
-            arSession = Session(context)
+            arSession = Session(context!!)
             val config = Config(arSession)
             config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
             config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
@@ -46,7 +46,7 @@ class ArOverlayManager(private val context: Context) {
     /**
      * Resumes the ARCore session.
      */
-    fun resume() {
+    open fun resume() {
         try {
             arSession?.resume()
             _isTracking.value = true
@@ -58,7 +58,7 @@ class ArOverlayManager(private val context: Context) {
     /**
      * Pauses the ARCore session.
      */
-    fun pause() {
+    open fun pause() {
         arSession?.pause()
         _isTracking.value = false
     }
@@ -67,7 +67,7 @@ class ArOverlayManager(private val context: Context) {
      * Creates an anchor at a specific 2D pixel coordinate (X, Y) if a plane is detected.
      * This bridges Gemma 4's 2D bounding boxes with 3D physical space.
      */
-    fun anchorAtScreenPoint(x: Float, y: Float): Anchor? {
+    open fun anchorAtScreenPoint(x: Float, y: Float): Anchor? {
         val session = arSession ?: return null
         val frame = session.update()
         

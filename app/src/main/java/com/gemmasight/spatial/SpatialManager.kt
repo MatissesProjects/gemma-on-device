@@ -17,11 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
  * SpatialManager handles GPS, IMU, and Magnetometer data to provide
  * spatial context (Heading, Location, Orientation) to the AI engine.
  */
-class SpatialManager(private val context: Context) : SensorEventListener {
+class SpatialManager(private val context: Context?) : SensorEventListener {
 
-    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val fusedLocationClient: FusedLocationProviderClient = 
-        LocationServices.getFusedLocationProviderClient(context)
+    private val sensorManager by lazy { context!!.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+    private val fusedLocationClient: FusedLocationProviderClient by lazy { 
+        LocationServices.getFusedLocationProviderClient(context!!)
+    }
 
     // Spatial State
     private val _currentLocation = MutableStateFlow<Location?>(null)
