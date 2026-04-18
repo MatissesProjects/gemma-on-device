@@ -1,0 +1,2 @@
+rootProject.name = "GemmaSight"
+include ':app'
