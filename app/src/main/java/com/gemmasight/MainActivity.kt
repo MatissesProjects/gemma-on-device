@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import com.gemmasight.core.AcousticBeaconManager
 import com.gemmasight.core.CameraManager
 import com.gemmasight.core.ContextualSentinelManager
+import com.gemmasight.core.NavigationManager
 import com.gemmasight.core.RepairAssistantManager
 import com.gemmasight.core.SocialLensManager
 import com.gemmasight.core.TtsManager
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repairAssistantManager: RepairAssistantManager
     private lateinit var sentinelManager: ContextualSentinelManager
     private lateinit var beaconManager: AcousticBeaconManager
+    private lateinit var navigationManager: NavigationManager
     private lateinit var ttsManager: TtsManager
     private lateinit var voiceCommandManager: VoiceCommandManager
 
@@ -68,6 +70,7 @@ class MainActivity : AppCompatActivity() {
         repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager, ttsManager)
         sentinelManager = ContextualSentinelManager(this, gemmaManager)
         beaconManager = AcousticBeaconManager(this)
+        navigationManager = NavigationManager(beaconManager)
         voiceCommandManager = VoiceCommandManager(this)
 
         if (allPermissionsGranted()) {
@@ -136,8 +139,8 @@ class MainActivity : AppCompatActivity() {
             command.startsWith("FIND:") -> {
                 val target = command.substringAfter("FIND:")
                 binding.inferenceOutput.text = "Searching for: $target"
-                // Track 6: Set navigation target
-                // navigationManager.setTarget(target)
+                ttsManager.speak("Searching for $target")
+                navigationManager.setTarget(target)
             }
         }
     }
@@ -201,6 +204,11 @@ class MainActivity : AppCompatActivity() {
                 // Track 5: Repair Guidance (if active)
                 if (repairAssistantManager.currentTask.value != null) {
                     repairAssistantManager.analyzeScene(bitmap)
+                }
+
+                // Track 6: Navigation (if active)
+                if (navigationManager.targetObject.value != null) {
+                    navigationManager.processInferenceResult(response)
                 }
 
                 // Track 4: Periodic Memory Snapshot
