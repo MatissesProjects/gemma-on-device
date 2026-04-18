@@ -66,6 +66,19 @@ class MainActivity : AppCompatActivity() {
         }
         cameraManager.startCamera()
         spatialManager.startSensing()
+        arOverlayManager.initializeSession()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (allPermissionsGranted()) {
+            arOverlayManager.resume()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        arOverlayManager.pause()
     }
 
     private fun runInference(bitmap: Bitmap) {
@@ -109,12 +122,22 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         cameraManager.stopCamera()
+        spatialManager.stopSensing()
+        arOverlayManager.close()
         gemmaManager.close()
     }
 
     companion object {
         private const val TAG = "MainActivity"
         private const val REQUEST_CODE_PERMISSIONS = 10
+        private val REQUIRED_PERMISSIONS = arrayOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+    }
+}
+rivate const val REQUEST_CODE_PERMISSIONS = 10
         private val REQUIRED_PERMISSIONS = arrayOf(Manifest.permission.CAMERA)
     }
 }
