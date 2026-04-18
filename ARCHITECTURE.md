@@ -1,36 +1,47 @@
-# GemmaSight Architecture
+# GemmaSight: Advanced On-Device Cognitive Architecture
 
-## Overview
-GemmaSight is a privacy-first, on-device "Cognitive Layer" for the Pixel 9 Pro XL. It transforms raw visual, auditory, and spatial sensor data into actionable intelligence using the **Gemma 4 E4B** multimodal model.
+## 1. System Overview
+GemmaSight is a privacy-first, multimodal perception layer for the Pixel 9 Pro XL. It fuses visual (CameraX), auditory (AudioRecord), and spatial (GPS/IMU) data into a unified "World Model" powered by **Gemma 4 E4B**.
 
-## Core Tech Stack
-- **Device:** Pixel 9 Pro XL (Tensor G4 / 16GB RAM).
-- **Inference:** MediaPipe GenAI Tasks (using `.task` bundles).
-- **Models:** Gemma 4 E4B (Primary) / Gemma 4 E2B (Low-latency).
-- **Sensing:** ARCore (Vision/Spatial), Android Spatial Audio (HRTF), GNSS (GPS), 6-axis IMU.
-- **Storage:** Local Vector Store (ObjectBox/SQLite-Vector) for Visual RAG.
+## 2. Core Tech Stack
+- **Compute:** Google Tensor G4 (TPU-accelerated NPU).
+- **Inference:** MediaPipe GenAI Tasks (LLM Inference API v0.10.27+).
+- **Primary Model:** Gemma 4 E4B (PLE/MoE Architecture, Native Multimodal Tokens).
+- **Spatial:** ARCore (3D Anchoring), Android Spatial Audio (HRTF-based panning).
+- **Memory:** ObjectBox 4.0 (Native HNSW Vector Search).
 
-## The 7-Track System
-The project is modularized into specialized "Tracks" to allow for parallel development and isolated testing:
-1. **TRK-001 (Core Vision Engine):** Multimodal inference pipeline (Gemma 4).
-2. **TRK-002 (Sensor Fusion):** Real-time GPS/IMU/Mag synchronization.
-3. **TRK-003 (AR Overlay):** Visualizing data via ARCore anchors.
-4. **TRK-004 (Visual RAG):** On-device semantic memory and search.
-5. **TRK-005 (GuidedHand):** Interactive repair/instruction assistant with acoustic diagnostics (detecting mechanical faults via sound).
-6. **TRK-006 (AcousticBeacon):** Spatial audio navigation for accessibility.
-7. **TRK-007 (Contextual Sentinel):** Multimodal safety monitor.
-8. **TRK-008 (SocialLens):** Multimodal social memory and interaction assistant (Face + Voice context).
+## 3. Modular Track System
+The system is partitioned into independent "Tracks" coordinated by the `MainActivity` and specialized Managers:
 
-## Data Flow
-1. **Ingest:** High-frequency polling of Camera (Video), Microphone (Audio), and IMU (Spatial).
-2. **Reasoning:** Every ~1s (or on-trigger), a multimodal prompt is sent to Gemma 4 E4B on the TPU.
-3. **Action:** Output tokens are parsed into:
-   - **Visuals:** AR highlights/paths in TRK-003.
-   - **Audio:** Voice feedback or 3D "beacons" in TRK-006.
-   - **Storage:** Semantic indexing in TRK-004.
+### Infrastructure Layer
+- **TRK-001 (Core Vision Engine):** Managed by `GemmaInferenceManager`. Handles model lifecycle and multimodal (Image/Text/Audio) reasoning.
+- **TRK-002 (Sensor Fusion):** Managed by `SpatialManager`. Synchronizes 6-axis IMU, Magnetometer, and Fused Location (GPS) into a prompt-ready context string.
+- **TRK-003 (AR Overlay):** Managed by `ArOverlayManager`. Transforms 2D AI detections into 3D persistent world-space anchors via ARCore.
 
-## Module Boundaries
-- **App Module:** Main Android application and UI.
-- **Inference Module:** Wraps MediaPipe and model lifecycle.
-- **Spatial Module:** Manages ARCore and Sensor Fusion.
-- **Memory Module:** Handles local vector DB operations.
+### Intelligence & Memory Layer
+- **TRK-004 (Visual RAG):** Managed by `MemoryRepository`. Uses an abstraction (`IVectorStore`) to decouple semantic storage from the underlying database (ObjectBox for production, InMemory for testing).
+
+### Multimodal Application Tracks
+- **TRK-005 (GuidedHand):** `RepairAssistantManager`. Interactive task guidance using vision + "Acoustic Diagnostics" (hearing mechanical failure).
+- **TRK-006 (AcousticBeacon):** `AcousticBeaconManager`. Sonifies the physical world via 3D audio pings for accessibility navigation.
+- **TRK-007 (Contextual Sentinel):** `ContextualSentinelManager`. Low-power ambient monitor that wakes the camera for visual verification upon detecting acoustic anomalies (e.g., glass breaking).
+- **TRK-008 (SocialLens):** `SocialLensManager`. Multimodal social memory. Recognizes faces and recalls past conversation "gists" from the local vector store.
+
+## 4. Unified Data Flow (The "Cognitive Loop")
+1. **Perception:** `CameraManager` and `SpatialManager` stream raw data at high frequency.
+2. **Trigger:** An event (e.g., a timer, a user voice command, or an acoustic anomaly from TRK-007) triggers a "Cognitive Frame."
+3. **Reasoning:** A multimodal prompt (Image + Spatial Context + User Intent) is sent to `GemmaInferenceManager`.
+4. **Action:**
+   - **Visualization:** `ArOverlayManager` projects a 3D anchor/path.
+   - **Sonification:** `AcousticBeaconManager` generates a 3D audio ping.
+   - **Retention:** `MemoryRepository` indexes the interaction for future RAG retrieval.
+
+## 5. Security & Privacy Mandates
+- **Local-Only:** No raw sensor data or embeddings leave the device's encrypted internal storage.
+- **Ephemeral Processing:** Verification frames (e.g., for Track 7) are deleted immediately after reasoning.
+- **Privacy Masking:** Track 8 (SocialLens) only recalls social data when the user is actively looking at a person (Gaze-based trigger).
+
+## 6. Testing Strategy
+- **Decoupled RAG:** All memory logic is tested against the `InMemoryVectorStore` to ensure 100% self-contained validation.
+- **Manager-Level Unit Tests:** Each manager (Inference, Spatial, Repair, etc.) has its own test suite for state-machine validation.
+- **Verification Mandate:** No track is considered complete without behavioral verification via an automated test suite.
