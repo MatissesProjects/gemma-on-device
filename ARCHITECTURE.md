@@ -30,6 +30,7 @@ The system is partitioned into independent "Tracks" coordinated by the `MainActi
 - **TRK-009 (VLA Smart Bridge):** `MatterActionManager`. Vision-Language-Action pipeline for controlling Matter-enabled physical devices (lights, locks) via gaze and voice.
 - **TRK-010 (Biometric Co-Pilot):** `BiometricManager`. Fuses health data (HR, Stress) with visual context for real-time wellness interventions and adaptive AR HUD updates.
 - **TRK-011 (Collective Intel):** `FederatedLearningManager`. Decentralized layer for sharing semantic knowledge signatures without compromising privacy or raw data.
+- **TRK-012 (Cognitive Offloading):** `CognitiveHandoverManager`. Manages persistent AI session state across devices, adapting modalities (Visual, Haptic, Audio) to the available hardware.
 
 ## 4. Unified Data Flow (The "Cognitive Loop")
 1. **Perception:** `CameraManager` and `SpatialManager` stream raw data at high frequency.
