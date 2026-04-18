@@ -16,6 +16,7 @@ import com.gemmasight.core.ContextualSentinelManager
 import com.gemmasight.core.RepairAssistantManager
 import com.gemmasight.core.SocialLensManager
 import com.gemmasight.core.TtsManager
+import com.gemmasight.core.VoiceCommandManager
 import com.gemmasight.databinding.ActivityMainBinding
 import com.gemmasight.inference.GemmaInferenceManager
 import com.gemmasight.memory.InMemoryVectorStore
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sentinelManager: ContextualSentinelManager
     private lateinit var beaconManager: AcousticBeaconManager
     private lateinit var ttsManager: TtsManager
+    private lateinit var voiceCommandManager: VoiceCommandManager
 
     private var isInferenceRunning = false
 
@@ -66,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager, ttsManager)
         sentinelManager = ContextualSentinelManager(this, gemmaManager)
         beaconManager = AcousticBeaconManager(this)
+        voiceCommandManager = VoiceCommandManager(this)
 
         if (allPermissionsGranted()) {
             startSystem()
@@ -109,6 +112,34 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        // Listen for Voice Commands
+        lifecycleScope.launch {
+            voiceCommandManager.commands.collectLatest { command ->
+                handleVoiceCommand(command)
+            }
+        }
+    }
+
+    private fun handleVoiceCommand(command: String) {
+        when {
+            command == "NEXT_STEP" -> {
+                lifecycleScope.launch {
+                    cameraManager.getLatestBitmap()?.let {
+                        repairAssistantManager.analyzeScene(it)
+                    }
+                }
+            }
+            command == "REPEAT_STEP" -> {
+                repairAssistantManager.repeatLastInstruction()
+            }
+            command.startsWith("FIND:") -> {
+                val target = command.substringAfter("FIND:")
+                binding.inferenceOutput.text = "Searching for: $target"
+                // Track 6: Set navigation target
+                // navigationManager.setTarget(target)
+            }
+        }
     }
 
     private fun startSystem() {
@@ -132,6 +163,7 @@ class MainActivity : AppCompatActivity() {
         spatialManager.startSensing()
         arOverlayManager.initializeSession()
         sentinelManager.startSentinel()
+        voiceCommandManager.startListening()
     }
 
     override fun onResume() {
@@ -139,6 +171,7 @@ class MainActivity : AppCompatActivity() {
         if (allPermissionsGranted()) {
             arOverlayManager.resume()
             sentinelManager.startSentinel()
+            voiceCommandManager.startListening()
         }
     }
 
@@ -146,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         arOverlayManager.pause()
         sentinelManager.stopSentinel()
+        voiceCommandManager.stopListening()
     }
 
     private fun runInference(bitmap: Bitmap) {
@@ -212,6 +246,7 @@ class MainActivity : AppCompatActivity() {
         memoryManager.close()
         ttsManager.release()
         beaconManager.release()
+        voiceCommandManager.destroy()
     }
 
     companion object {
@@ -220,7 +255,8 @@ class MainActivity : AppCompatActivity() {
         private val REQUIRED_PERMISSIONS = arrayOf(
             Manifest.permission.CAMERA,
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.RECORD_AUDIO
         )
     }
 }
