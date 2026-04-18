@@ -145,6 +145,15 @@ class MainActivity : AppCompatActivity() {
                 ttsManager.speak("Searching for $target")
                 navigationManager.setTarget(target)
             }
+            command.startsWith("REMEMBER:") -> {
+                val detail = command.substringAfter("REMEMBER:")
+                lifecycleScope.launch {
+                    cameraManager.getLatestBitmap()?.let {
+                        socialLensManager.logSocialInteraction(detail, it)
+                        ttsManager.speak("Social memory updated.")
+                    }
+                }
+            }
         }
     }
 

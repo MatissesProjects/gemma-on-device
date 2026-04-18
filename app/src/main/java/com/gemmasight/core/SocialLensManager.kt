@@ -5,7 +5,9 @@ import com.gemmasight.inference.GemmaInferenceManager
 import com.gemmasight.memory.IVectorStore
 import com.gemmasight.memory.MemoryEntity
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * SocialLensManager handles TRK-008 (Multimodal Social Memory).
@@ -19,26 +21,36 @@ class SocialLensManager(
     private val _socialCues = MutableSharedFlow<String>(replay = 0)
     val socialCues: SharedFlow<String> = _socialCues
 
+    private val _activeSocialContext = MutableStateFlow<String?>(null)
+    val activeSocialContext: StateFlow<String?> = _activeSocialContext
+
     /**
      * Recognizes a person in the current frame and recalls their social context.
      * @param frame The camera frame.
      */
     suspend fun recognizeAndRecall(frame: Bitmap) {
-        val prompt = "Identify the person in this scene. If known, provide their name and a summary of our last conversation from our local context."
-        
         try {
-            // First, we generate an embedding for the face to search our local memory
+            // In a full implementation, we'd use a Face Detection Task to crop the face
+            // For now, we use the whole frame to generate a representative embedding
             val faceEmbedding = gemmaManager.generateEmbedding(image = frame)
             val memories = vectorStore.search(faceEmbedding, limit = 1)
             
             if (memories.isNotEmpty()) {
-                val context = memories[0].caption ?: "Unknown context"
-                _socialCues.emit("SOCIAL CUE: Found match. Context: $context")
+                val memory = memories[0]
+                val context = memory.caption ?: "Unknown context"
+                
+                // Refine the memory recall using Gemma 4
+                val prompt = "Based on this memory: '$context', describe this person to me briefly."
+                val refinedSummary = gemmaManager.generateResponse(prompt)
+                
+                _activeSocialContext.value = refinedSummary
+                _socialCues.emit("SOCIAL RECALL: $refinedSummary")
             } else {
-                _socialCues.emit("SOCIAL CUE: New person detected.")
+                _activeSocialContext.value = null
+                _socialCues.emit("SOCIAL CUE: New face detected.")
             }
         } catch (e: Exception) {
-            _socialCues.emit("SOCIAL CUE: Error recognizing person.")
+            _socialCues.emit("SOCIAL CUE: Recognition failed.")
         }
     }
 

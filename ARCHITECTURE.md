@@ -25,8 +25,8 @@ The system is partitioned into independent "Tracks" coordinated by the `MainActi
 ### Multimodal Application Tracks
 - **TRK-005 (GuidedHand):** `RepairAssistantManager`. Interactive task guidance using vision + "Acoustic Diagnostics" (hearing mechanical failure). Maintains a step-by-step state machine with verbal repetition support.
 - **TRK-006 (AcousticBeacon):** `AcousticBeaconManager`. Sonifies the physical world via 3D audio pings for accessibility navigation.
-- **TRK-007 (Contextual Sentinel):** `ContextualSentinelManager`. Low-power ambient monitor that wakes the camera for visual verification upon detecting acoustic anomalies (e.g., glass breaking).
-- **TRK-008 (SocialLens):** `SocialLensManager`. Multimodal social memory. Recognizes faces and recalls past conversation "gists" from the local vector store.
+- **TRK-007 (Contextual Sentinel):** `ContextualSentinelManager`. Low-power ambient monitor that wakes the camera for visual verification upon detecting acoustic anomalies (e.g., glass breaking). Triggers "Safety Scans" with TTS feedback.
+- **TRK-008 (SocialLens):** `SocialLensManager`. Multimodal social memory. Recognizes faces via embeddings and recalls past interaction context from the local vector store. Supports "Remember X" voice commands to log interaction gists.
 
 ## 4. Unified Data Flow (The "Cognitive Loop")
 1. **Perception:** `CameraManager` and `SpatialManager` stream raw data at high frequency.
