@@ -16,9 +16,10 @@ The project is modularized into specialized "Tracks" to allow for parallel devel
 2. **TRK-002 (Sensor Fusion):** Real-time GPS/IMU/Mag synchronization.
 3. **TRK-003 (AR Overlay):** Visualizing data via ARCore anchors.
 4. **TRK-004 (Visual RAG):** On-device semantic memory and search.
-5. **TRK-005 (GuidedHand):** Interactive repair/instruction assistant.
+5. **TRK-005 (GuidedHand):** Interactive repair/instruction assistant with acoustic diagnostics (detecting mechanical faults via sound).
 6. **TRK-006 (AcousticBeacon):** Spatial audio navigation for accessibility.
 7. **TRK-007 (Contextual Sentinel):** Multimodal safety monitor.
+8. **TRK-008 (SocialLens):** Multimodal social memory and interaction assistant (Face + Voice context).
 
 ## Data Flow
 1. **Ingest:** High-frequency polling of Camera (Video), Microphone (Audio), and IMU (Spatial).
