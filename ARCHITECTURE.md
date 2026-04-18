@@ -27,6 +27,9 @@ The system is partitioned into independent "Tracks" coordinated by the `MainActi
 - **TRK-006 (AcousticBeacon):** `AcousticBeaconManager`. Sonifies the physical world via 3D audio pings for accessibility navigation.
 - **TRK-007 (Contextual Sentinel):** `ContextualSentinelManager`. Low-power ambient monitor that wakes the camera for visual verification upon detecting acoustic anomalies (e.g., glass breaking). Triggers "Safety Scans" with TTS feedback.
 - **TRK-008 (SocialLens):** `SocialLensManager`. Multimodal social memory. Recognizes faces via embeddings and recalls past interaction context from the local vector store. Supports "Remember X" voice commands to log interaction gists.
+- **TRK-009 (VLA Smart Bridge):** `MatterActionManager`. Vision-Language-Action pipeline for controlling Matter-enabled physical devices (lights, locks) via gaze and voice.
+- **TRK-010 (Biometric Co-Pilot):** `BiometricManager`. Fuses health data (HR, Stress) with visual context for real-time wellness interventions and adaptive AR HUD updates.
+- **TRK-011 (Collective Intel):** `FederatedLearningManager`. Decentralized layer for sharing semantic knowledge signatures without compromising privacy or raw data.
 
 ## 4. Unified Data Flow (The "Cognitive Loop")
 1. **Perception:** `CameraManager` and `SpatialManager` stream raw data at high frequency.
