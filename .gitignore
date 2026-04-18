@@ -8,5 +8,5 @@
 .idea/modules.xml
 .idea/workspace.xml
 
-app/build*
-app/object*
+app/build/
+app/objectbox-models/

@@ -6,13 +6,13 @@
 - **RAM:** 16GB (Enabling INT8/INT4 PaliGemma models)
 
 ## AI Models
-- **Vision-Language-Audio:** Gemma 4 E4B (Effective 4B, MoE/PLE Architecture).
-  - *Primary:* E4B for the Pixel 9 Pro XL (optimized for 16GB RAM / Tensor G4).
-  - *Secondary:* E2B for ultra-low latency or low-power "Ambient Mode."
-- **Capabilities:** Native multimodal tokens (Text, Image, Audio), "Thinking Mode" for complex reasoning.
-- **Quantization:** 4-bit (INT4) for maximum NPU performance (~3GB RAM footprint).
-- **Object Detection (Lighter):** YOLOv11-tiny (for 60fps tracking between Gemma frames).
-- **Embedding Model:** Native Gemma 4 Embeddings for Visual RAG.
+- **Vision-Language-Audio:** Gemma 4 26B A4B (Mixture-of-Experts / PLE Architecture).
+  - *Primary:* 26B A4B for the Pixel 9 Pro XL (optimized for 16GB RAM / Tensor G4; activates ~4B params per token).
+  - *Secondary:* E4B for low-power "Ambient Mode."
+- **Capabilities:** High-frontier reasoning, native multimodal tokens, extended 128K context window.
+- **Quantization:** 4-bit (INT4) highly recommended to fit the ~15GB weights into 16GB RAM (leveraging Tensor G4 memory compression).
+- **Object Detection (Lighter):** YOLOv11-tiny (for 60fps tracking).
+- **Embedding Model:** Native Gemma 4 26B Embeddings for high-fidelity Visual RAG.
 
 ## Software Infrastructure
 - **Development Environment:** Android Studio (Kotlin)
