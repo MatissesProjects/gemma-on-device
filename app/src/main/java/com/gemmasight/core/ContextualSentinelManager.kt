@@ -11,7 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -29,6 +31,9 @@ class ContextualSentinelManager(
 
     private val _audioAnomalies = MutableSharedFlow<Int>(replay = 0)
     val audioAnomalies: SharedFlow<Int> = _audioAnomalies
+
+    private val _isSafetyVerificationActive = MutableStateFlow<Boolean>(false)
+    val isSafetyVerificationActive: StateFlow<Boolean> = _isSafetyVerificationActive
 
     private var audioRecord: AudioRecord? = null
     private var isMonitoring = false
@@ -84,22 +89,31 @@ class ContextualSentinelManager(
         if (maxAmplitude > ANOMALY_THRESHOLD) {
             Log.d(TAG, "Audio Anomaly Detected: Amplitude $maxAmplitude")
             _audioAnomalies.emit(maxAmplitude)
-            // In a real implementation, we would trigger a Camera burst here
-            // and call verifyWithVision(capturedBitmap)
         }
     }
 
     /**
      * Performs a visual verification of a detected audio anomaly.
      */
-    suspend fun verifyWithVision(frame: Bitmap) {
-        val prompt = "An audio anomaly was detected. Analyze this scene for immediate safety hazards or emergency situations. Provide a one-sentence summary."
+    suspend fun verifyWithVision(frame: Bitmap, acousticContext: String = "Unknown anomaly") {
+        if (_isSafetyVerificationActive.value) return
+        
+        _isSafetyVerificationActive.value = true
+        val prompt = """
+            Acoustic Context: $acousticContext. 
+            Analyze this scene specifically for hazards related to this sound. 
+            If you see broken glass, fire, spills, or aggressive movement, state it clearly. 
+            Otherwise, summarize the scene's safety status. 
+            Keep it to one short sentence.
+        """.trimIndent()
         
         try {
             val summary = gemmaManager.generateResponse(prompt, frame)
-            _safetyAlerts.emit("SENTINEL ALERT: $summary")
+            _safetyAlerts.emit("SAFETY ALERT: $summary")
         } catch (e: Exception) {
             Log.e(TAG, "Sentinel vision verification failed", e)
+        } finally {
+            _isSafetyVerificationActive.value = false
         }
     }
 

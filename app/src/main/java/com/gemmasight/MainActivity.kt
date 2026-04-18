@@ -100,17 +100,20 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             sentinelManager.safetyAlerts.collectLatest { alert ->
                 binding.inferenceOutput.text = alert
+                ttsManager.speak(alert)
             }
         }
 
-        // Listen for Audio Anomalies for Track 5 (Repair)
+        // Listen for Audio Anomalies for Track 5 (Repair) and Track 7 (Sentinel)
         lifecycleScope.launch {
             sentinelManager.audioAnomalies.collectLatest { amplitude ->
-                if (repairAssistantManager.currentTask.value != null) {
-                    Log.d(TAG, "Repair Diagnostic: High sound level detected ($amplitude)")
-                    // Trigger a specialized analysis with acoustic context
-                    cameraManager.getLatestBitmap()?.let { bitmap ->
+                cameraManager.getLatestBitmap()?.let { bitmap ->
+                    if (repairAssistantManager.currentTask.value != null) {
+                        Log.d(TAG, "Repair Diagnostic: High sound level detected ($amplitude)")
                         repairAssistantManager.analyzeScene(bitmap, "High noise/mechanical sound detected")
+                    } else {
+                        Log.d(TAG, "Sentinel Verification: High sound level detected ($amplitude)")
+                        sentinelManager.verifyWithVision(bitmap, "Loud sound detected")
                     }
                 }
             }
