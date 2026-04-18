@@ -198,6 +198,7 @@ class MainActivity : AppCompatActivity() {
         sentinelManager.stopSentinel()
         memoryManager.close()
         ttsManager.release()
+        beaconManager.release()
     }
 
     companion object {
