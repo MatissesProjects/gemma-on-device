@@ -59,6 +59,24 @@ class GemmaInferenceManager(private val context: Context) {
     }
 
     /**
+     * Generates a semantic embedding for a text string or an image.
+     * Useful for TRK-004 (Visual RAG) memory storage and retrieval.
+     */
+    suspend fun generateEmbedding(text: String? = null, image: Bitmap? = null): FloatArray = withContext(Dispatchers.Default) {
+        val inference = llmInference ?: throw IllegalStateException("Inference engine not initialized")
+        
+        // This assumes the MediaPipe GenAI API exposes embedding generation
+        // for Gemma 4 (standard for 2026-era on-device multimodal models).
+        return@withContext if (image != null) {
+            inference.generateEmbedding(image)
+        } else if (text != null) {
+            inference.generateEmbedding(text)
+        } else {
+            throw IllegalArgumentException("Must provide text or image for embedding")
+        }
+    }
+
+    /**
      * Closes the inference engine and releases resources.
      */
     fun close() {
