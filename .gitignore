@@ -1,0 +1,9 @@
+.idea
+# Gradle local cache and build state
+.gradle/
+
+# IntelliJ/Android Studio project specific settings
+.idea/gradle.xml
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml

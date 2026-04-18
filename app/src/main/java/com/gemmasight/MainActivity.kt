@@ -10,9 +10,18 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.gemmasight.core.AcousticBeaconManager
 import com.gemmasight.core.CameraManager
+import com.gemmasight.core.ContextualSentinelManager
+import com.gemmasight.core.RepairAssistantManager
+import com.gemmasight.core.SocialLensManager
 import com.gemmasight.databinding.ActivityMainBinding
 import com.gemmasight.inference.GemmaInferenceManager
+import com.gemmasight.memory.InMemoryVectorStore
+import com.gemmasight.memory.MemoryManager
+import com.gemmasight.memory.MemoryRepository
+import com.gemmasight.spatial.ArOverlayManager
+import com.gemmasight.spatial.SpatialManager
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -21,6 +30,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var gemmaManager: GemmaInferenceManager
     private lateinit var cameraManager: CameraManager
+    private lateinit var spatialManager: SpatialManager
+    private lateinit var arOverlayManager: ArOverlayManager
+    
+    // Track Managers
+    private lateinit var memoryManager: MemoryManager
+    private lateinit var memoryRepository: MemoryRepository
+    private lateinit var socialLensManager: SocialLensManager
+    private lateinit var repairAssistantManager: RepairAssistantManager
+    private lateinit var sentinelManager: ContextualSentinelManager
+    private lateinit var beaconManager: AcousticBeaconManager
 
     private var isInferenceRunning = false
 
@@ -30,6 +49,19 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         gemmaManager = GemmaInferenceManager(this)
+        spatialManager = SpatialManager(this)
+        arOverlayManager = ArOverlayManager(this)
+        
+        // Initialize Memory & Tracks
+        memoryManager = MemoryManager(this)
+        // Using InMemoryVectorStore for now until ObjectBox is fully generated
+        val vectorStore = InMemoryVectorStore() 
+        memoryRepository = MemoryRepository(gemmaManager, vectorStore)
+        
+        socialLensManager = SocialLensManager(gemmaManager, vectorStore)
+        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager)
+        sentinelManager = ContextualSentinelManager(this, gemmaManager)
+        beaconManager = AcousticBeaconManager(this)
 
         if (allPermissionsGranted()) {
             startSystem()
@@ -45,6 +77,21 @@ class MainActivity : AppCompatActivity() {
                 binding.inferenceOutput.text = result
             }
         }
+
+        // Listen for Social Cues
+        lifecycleScope.launch {
+            socialLensManager.socialCues.collectLatest { cue ->
+                Log.d(TAG, cue)
+                // In a real UI, we'd have a dedicated overlay for social cues
+            }
+        }
+
+        // Listen for Sentinel Alerts
+        lifecycleScope.launch {
+            sentinelManager.safetyAlerts.collectLatest { alert ->
+                binding.inferenceOutput.text = alert
+            }
+        }
     }
 
     private fun startSystem() {
@@ -53,8 +100,8 @@ class MainActivity : AppCompatActivity() {
         
         lifecycleScope.launch {
             try {
-                // gemmaManager.initialize(modelPath) // Commented out until model file is actually provided
-                binding.inferenceOutput.text = "Model file not found. Place Gemma 4 .task at $modelPath to begin."
+                gemmaManager.initialize(modelPath)
+                binding.inferenceOutput.text = "Gemma 4 Initialized. Listening for cues..."
             } catch (e: Exception) {
                 Log.e(TAG, "Initialization failed", e)
                 binding.inferenceOutput.text = "Error: ${e.message}"
@@ -67,18 +114,21 @@ class MainActivity : AppCompatActivity() {
         cameraManager.startCamera()
         spatialManager.startSensing()
         arOverlayManager.initializeSession()
+        sentinelManager.startSentinel()
     }
 
     override fun onResume() {
         super.onResume()
         if (allPermissionsGranted()) {
             arOverlayManager.resume()
+            sentinelManager.startSentinel()
         }
     }
 
     override fun onPause() {
         super.onPause()
         arOverlayManager.pause()
+        sentinelManager.stopSentinel()
     }
 
     private fun runInference(bitmap: Bitmap) {
@@ -89,8 +139,24 @@ class MainActivity : AppCompatActivity() {
             try {
                 val spatialContext = spatialManager.getSpatialPromptContext()
                 val prompt = "Current Context: $spatialContext. Describe this scene and identify any hazards for my path."
-                // val response = gemmaManager.generateResponse(prompt, bitmap)
-                // Log.d(TAG, "Inference Response: $response")
+                
+                // Track 1: General Scene Understanding
+                val response = gemmaManager.generateResponse(prompt, bitmap)
+                Log.d(TAG, "Inference Response: $response")
+
+                // Track 8: Social Recall (if person detected)
+                socialLensManager.recognizeAndRecall(bitmap)
+
+                // Track 5: Repair Guidance (if active)
+                if (repairAssistantManager.currentTask.value != null) {
+                    repairAssistantManager.analyzeScene(bitmap)
+                }
+
+                // Track 4: Periodic Memory Snapshot
+                if (System.currentTimeMillis() % 60000 < 2000) { // roughly every minute
+                    memoryRepository.recordMemory("Semantic snapshot at ${System.currentTimeMillis()}", bitmap)
+                }
+
             } catch (e: Exception) {
                 Log.e(TAG, "Inference failed", e)
             } finally {
@@ -125,6 +191,8 @@ class MainActivity : AppCompatActivity() {
         spatialManager.stopSensing()
         arOverlayManager.close()
         gemmaManager.close()
+        sentinelManager.stopSentinel()
+        memoryManager.close()
     }
 
     companion object {
@@ -135,9 +203,5 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
-    }
-}
-rivate const val REQUEST_CODE_PERMISSIONS = 10
-        private val REQUIRED_PERMISSIONS = arrayOf(Manifest.permission.CAMERA)
     }
 }
