@@ -17,8 +17,8 @@ data class MemoryEntity(
     var longitude: Double = 0.0,
     
     // The HNSW index enables sub-millisecond similarity search. 
-    // Defaulting to COSINE which is often the default or inferred.
-    @HnswIndex(dimensions = 768)
+    // MobileNetV3 Small produces 128-dimensional vectors.
+    @HnswIndex(dimensions = 128)
     var embedding: FloatArray? = null
 )
 
