@@ -3,6 +3,7 @@ package com.gemmasight.core
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -14,18 +15,21 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * CameraManager handles the CameraX lifecycle and provides a stream of frames
- * for the multimodal inference engine.
+ * CameraManager handles the CameraX lifecycle and provides a stream of frames.
+ * Optimized for Pixel 9 Pro XL to prevent GC thrashing and freezes.
  */
 class CameraManager(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
-    private val onFrameAnalyzed: (Bitmap) -> Unit
+    private val surfaceProvider: Preview.SurfaceProvider,
+    private val onFrameAvailable: (ImageProxy) -> Unit
 ) {
 
     private var cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var imageAnalysis: ImageAnalysis? = null
-    private var latestBitmap: Bitmap? = null
+    
+    // Reuse a single bitmap buffer to prevent GC spikes
+    private var reusableBitmap: Bitmap? = null
 
     /**
      * Starts the camera and binds it to the lifecycle.
@@ -36,36 +40,28 @@ class CameraManager(
         cameraProviderFuture.addListener({
             val cameraProvider: ProcessCameraProvider = cameraProviderFuture.get()
 
-            // Preview
-            val preview = Preview.Builder().build()
+            val preview = Preview.Builder().build().also {
+                it.setSurfaceProvider(surfaceProvider)
+            }
 
-            // Image Analysis
+            // Image Analysis: Stable resolution for AI
             imageAnalysis = ImageAnalysis.Builder()
+                .setTargetResolution(Size(640, 480))
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build()
 
             imageAnalysis?.setAnalyzer(cameraExecutor) { imageProxy ->
-                val bitmap = imageProxy.toBitmap()
-                if (bitmap != null) {
-                    latestBitmap = bitmap
-                    onFrameAnalyzed(bitmap)
-                }
-                imageProxy.close()
+                onFrameAvailable(imageProxy)
             }
 
-            // Select back camera as default
             val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
             try {
-                // Unbind use cases before rebinding
                 cameraProvider.unbindAll()
-
-                // Bind use cases to camera
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner, cameraSelector, preview, imageAnalysis
                 )
-
             } catch (exc: Exception) {
                 Log.e(TAG, "Use case binding failed", exc)
             }
@@ -74,33 +70,47 @@ class CameraManager(
     }
 
     /**
-     * Shuts down the camera and releases resources.
+     * Converts ImageProxy to a reusable Bitmap.
+     * Thread-safe and GC-friendly.
      */
+    @Synchronized
+    fun convertToBitmap(imageProxy: ImageProxy): Bitmap? {
+        return try {
+            val plane = imageProxy.planes[0]
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val rowPadding = rowStride - pixelStride * imageProxy.width
+            
+            val targetWidth = imageProxy.width + rowPadding / pixelStride
+            val targetHeight = imageProxy.height
+
+            // Initialize or reuse the bitmap
+            if (reusableBitmap == null || reusableBitmap?.width != targetWidth || reusableBitmap?.height != targetHeight) {
+                reusableBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+            }
+            
+            reusableBitmap?.copyPixelsFromBuffer(buffer)
+            reusableBitmap
+        } catch (e: Exception) {
+            Log.e(TAG, "Bitmap conversion failed", e)
+            null
+        }
+    }
+
     fun stopCamera() {
         cameraExecutor.shutdown()
+        reusableBitmap?.recycle()
+        reusableBitmap = null
     }
 
     /**
-     * Returns the latest captured bitmap.
+     * Creates a thread-safe copy of the current reusable bitmap.
      */
-    fun getLatestBitmap(): Bitmap? = latestBitmap
-
-    /**
-     * Extension function to convert ImageProxy to Bitmap.
-     * Note: This is a simplified version; production requires proper YUV-to-RGB conversion.
-     */
-    private fun ImageProxy.toBitmap(): Bitmap? {
-        val plane = planes[0]
-        val buffer = plane.buffer
-        val pixelStride = plane.pixelStride
-        val rowStride = plane.rowStride
-        val rowPadding = rowStride - pixelStride * width
-        
-        val bitmap = Bitmap.createBitmap(
-            width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888
-        )
-        bitmap.copyPixelsFromBuffer(buffer)
-        return bitmap
+    fun getStableCopy(): Bitmap? {
+        return synchronized(this) {
+            reusableBitmap?.copy(reusableBitmap?.config ?: Bitmap.Config.ARGB_8888, false)
+        }
     }
 
     companion object {
