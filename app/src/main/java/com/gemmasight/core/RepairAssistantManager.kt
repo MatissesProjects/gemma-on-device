@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 class RepairAssistantManager(
     private val gemmaManager: GemmaInferenceManager,
-    private val arOverlayManager: ArOverlayManager,
+    private val arOverlayManager: ArOverlayManager? = null,
     private val ttsManager: TtsManager? = null
 ) {
 
@@ -109,7 +109,7 @@ class RepairAssistantManager(
             }
 
             if (anchorX >= 0 && anchorY >= 0) {
-                arOverlayManager.anchorAtScreenPoint(anchorX.toFloat(), anchorY.toFloat())
+                arOverlayManager?.anchorAtScreenPoint(anchorX.toFloat(), anchorY.toFloat())
             }
         } catch (e: Exception) {
             _nextStep.value = "AI Response: $jsonResponse"
