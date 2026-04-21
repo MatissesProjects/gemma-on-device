@@ -10,3 +10,5 @@
 
 app/build/
 app/objectbox-models/
+
+*task
