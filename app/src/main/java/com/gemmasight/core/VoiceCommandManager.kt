@@ -15,7 +15,11 @@ import java.util.Locale
  * VoiceCommandManager handles TRK-005/006 hands-free interactions.
  * It listens for specific keywords to trigger repair steps or navigation.
  */
-class VoiceCommandManager(private val context: Context) : RecognitionListener {
+class VoiceCommandManager(
+    private val context: Context,
+    private val onReady: () -> Unit = {},
+    private val onDone: () -> Unit = {}
+) : RecognitionListener {
 
     private val speechRecognizer: SpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
     private val recognizerIntent: Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -47,6 +51,7 @@ class VoiceCommandManager(private val context: Context) : RecognitionListener {
 
     override fun onReadyForSpeech(params: Bundle?) {
         Log.d(TAG, "Ready for speech")
+        onReady()
     }
 
     override fun onBeginningOfSpeech() {}
@@ -65,7 +70,10 @@ class VoiceCommandManager(private val context: Context) : RecognitionListener {
         }
         Log.e(TAG, message)
         isListening = false
-        // Restart listening if it's a persistent mode
+        onDone()
+        
+        // Safety check: Restart listening on a delay
+        restartListening()
     }
 
     override fun onResults(results: Bundle?) {
@@ -74,6 +82,9 @@ class VoiceCommandManager(private val context: Context) : RecognitionListener {
             Log.d(TAG, "Recognized: $text")
             processCommand(text)
         }
+        isListening = false
+        onDone()
+        restartListening()
     }
 
     override fun onPartialResults(partialResults: Bundle?) {
@@ -87,7 +98,6 @@ class VoiceCommandManager(private val context: Context) : RecognitionListener {
 
     private fun processCommand(text: String) {
         val command = text.lowercase()
-        // Simple keyword matching for the prototype
         when {
             command.contains("next step") || command.contains("next") -> {
                 _commands.tryEmit("NEXT_STEP")
@@ -101,9 +111,16 @@ class VoiceCommandManager(private val context: Context) : RecognitionListener {
                     _commands.tryEmit("FIND:$target")
                 }
             }
+            command.contains("front") || command.contains("before me") || command.contains("see") -> {
+                _commands.tryEmit("DESCRIBE_FRONT")
+            }
         }
-        // Automatically restart listening for continuous interaction
-        startListening()
+    }
+
+    private fun restartListening() {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isListening) startListening()
+        }, 800)
     }
 
     fun destroy() {

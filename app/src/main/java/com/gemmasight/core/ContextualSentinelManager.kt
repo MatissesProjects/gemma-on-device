@@ -40,8 +40,8 @@ class ContextualSentinelManager(
     private var monitoringJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    // Sensitivity threshold for audio anomaly detection
-    private val ANOMALY_THRESHOLD = 5000 
+    // Sensitivity threshold for audio anomaly detection (Increased to reduce false positives)
+    private val ANOMALY_THRESHOLD = 15000 
 
     /**
      * Starts the low-power audio monitoring loop.
@@ -55,7 +55,7 @@ class ContextualSentinelManager(
 
         try {
             audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.UNPROCESSED,
                 44100,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
@@ -98,6 +98,12 @@ class ContextualSentinelManager(
     suspend fun verifyWithVision(frame: Bitmap, acousticContext: String = "Unknown anomaly") {
         if (_isSafetyVerificationActive.value) return
         
+        // Only trigger vision if Gemma is ready to avoid errors
+        if (!gemmaManager.isReady()) {
+            Log.d(TAG, "Sentinel: Model not ready, skipping vision verification")
+            return
+        }
+
         _isSafetyVerificationActive.value = true
         val prompt = """
             Acoustic Context: $acousticContext. 
