@@ -3,6 +3,7 @@ package com.gemmasight
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import androidx.camera.core.ImageProxy
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -20,21 +21,24 @@ import com.gemmasight.core.TtsManager
 import com.gemmasight.core.VoiceCommandManager
 import com.gemmasight.databinding.ActivityMainBinding
 import com.gemmasight.inference.GemmaInferenceManager
+import com.gemmasight.inference.ObjectDetectorManager
 import com.gemmasight.memory.InMemoryVectorStore
+import com.gemmasight.memory.MemoryEntity
 import com.gemmasight.memory.MemoryManager
 import com.gemmasight.memory.MemoryRepository
-import com.gemmasight.spatial.ArOverlayManager
-import com.gemmasight.spatial.SpatialManager
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import android.content.res.Configuration
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var gemmaManager: GemmaInferenceManager
+    private lateinit var detectorManager: ObjectDetectorManager
     private lateinit var cameraManager: CameraManager
-    private lateinit var spatialManager: SpatialManager
-    private lateinit var arOverlayManager: ArOverlayManager
     
     // Track Managers
     private lateinit var memoryManager: MemoryManager
@@ -47,7 +51,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ttsManager: TtsManager
     private lateinit var voiceCommandManager: VoiceCommandManager
 
-    private var isInferenceRunning = false
+    private val visionMutex = Mutex()
+    
+    @Volatile
+    private var isVisionBusy = false
+    
+    private var lastFullReasoningTime = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,8 +64,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         gemmaManager = GemmaInferenceManager(this)
-        spatialManager = SpatialManager(this)
-        arOverlayManager = ArOverlayManager(this)
+        detectorManager = ObjectDetectorManager(this)
         
         // Initialize Memory & Tracks
         memoryManager = MemoryManager(this)
@@ -67,11 +75,16 @@ class MainActivity : AppCompatActivity() {
         
         socialLensManager = SocialLensManager(gemmaManager, vectorStore)
         ttsManager = TtsManager(this)
-        repairAssistantManager = RepairAssistantManager(gemmaManager, arOverlayManager, ttsManager)
+        repairAssistantManager = RepairAssistantManager(gemmaManager, null, ttsManager)
         sentinelManager = ContextualSentinelManager(this, gemmaManager)
         beaconManager = AcousticBeaconManager(this)
         navigationManager = NavigationManager(beaconManager)
-        voiceCommandManager = VoiceCommandManager(this)
+        
+        voiceCommandManager = VoiceCommandManager(
+            this,
+            onReady = { sentinelManager.stopSentinel() },
+            onDone = { sentinelManager.startSentinel() }
+        )
 
         if (allPermissionsGranted()) {
             startSystem()
@@ -81,45 +94,12 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Listen for partial results from Gemma 4
         lifecycleScope.launch {
             gemmaManager.partialResults.collectLatest { result ->
                 binding.inferenceOutput.text = result
             }
         }
 
-        // Listen for Social Cues
-        lifecycleScope.launch {
-            socialLensManager.socialCues.collectLatest { cue ->
-                Log.d(TAG, cue)
-                // In a real UI, we'd have a dedicated overlay for social cues
-            }
-        }
-
-        // Listen for Sentinel Alerts
-        lifecycleScope.launch {
-            sentinelManager.safetyAlerts.collectLatest { alert ->
-                binding.inferenceOutput.text = alert
-                ttsManager.speak(alert)
-            }
-        }
-
-        // Listen for Audio Anomalies for Track 5 (Repair) and Track 7 (Sentinel)
-        lifecycleScope.launch {
-            sentinelManager.audioAnomalies.collectLatest { amplitude ->
-                cameraManager.getLatestBitmap()?.let { bitmap ->
-                    if (repairAssistantManager.currentTask.value != null) {
-                        Log.d(TAG, "Repair Diagnostic: High sound level detected ($amplitude)")
-                        repairAssistantManager.analyzeScene(bitmap, "High noise/mechanical sound detected")
-                    } else {
-                        Log.d(TAG, "Sentinel Verification: High sound level detected ($amplitude)")
-                        sentinelManager.verifyWithVision(bitmap, "Loud sound detected")
-                    }
-                }
-            }
-        }
-
-        // Listen for Voice Commands
         lifecycleScope.launch {
             voiceCommandManager.commands.collectLatest { command ->
                 handleVoiceCommand(command)
@@ -127,11 +107,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Log.d(TAG, "Orientation changed: ${newConfig.orientation}")
+    }
+
     private fun handleVoiceCommand(command: String) {
         when {
             command == "NEXT_STEP" -> {
                 lifecycleScope.launch {
-                    cameraManager.getLatestBitmap()?.let {
+                    cameraManager.getStableCopy()?.let {
                         repairAssistantManager.analyzeScene(it)
                     }
                 }
@@ -145,12 +130,15 @@ class MainActivity : AppCompatActivity() {
                 ttsManager.speak("Searching for $target")
                 navigationManager.setTarget(target)
             }
-            command.startsWith("REMEMBER:") -> {
-                val detail = command.substringAfter("REMEMBER:")
+            command == "DESCRIBE_FRONT" -> {
                 lifecycleScope.launch {
-                    cameraManager.getLatestBitmap()?.let {
-                        socialLensManager.logSocialInteraction(detail, it)
-                        ttsManager.speak("Social memory updated.")
+                    cameraManager.getStableCopy()?.let { frame ->
+                        binding.inferenceOutput.text = "Gemma 4 is analyzing the scene..."
+                        val response = gemmaManager.generateResponse("List every single physical object you see in this frame, even small ones. Be extremely thorough.", frame)
+                        ttsManager.speak(response)
+                        withContext(Dispatchers.Main) {
+                            binding.inferenceOutput.text = response
+                        }
                     }
                 }
             }
@@ -158,82 +146,66 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSystem() {
-        // In a real scenario, the model path would be downloaded or located in internal storage
-        val modelPath = "/data/local/tmp/gemma4_e4b.task"
-        
         lifecycleScope.launch {
             try {
-                gemmaManager.initialize(modelPath)
-                binding.inferenceOutput.text = "Gemma 4 Initialized. Listening for cues..."
+                gemmaManager.initialize()
+                detectorManager.initialize()
+                binding.inferenceOutput.text = "GemmaSight Core Active (Multimodal Gemma 4)."
             } catch (e: Exception) {
                 Log.e(TAG, "Initialization failed", e)
-                binding.inferenceOutput.text = "Error: ${e.message}"
+                binding.inferenceOutput.text = "Inference Error: ${e.message}"
             }
         }
 
-        cameraManager = CameraManager(this, this) { bitmap ->
-            runInference(bitmap)
+        cameraManager = CameraManager(this, this, binding.viewFinder.surfaceProvider) { imageProxy ->
+            if (!isVisionBusy && visionMutex.tryLock()) {
+                val bitmap = cameraManager.convertToBitmap(imageProxy)
+                if (bitmap != null) {
+                    processVisionFrame(bitmap)
+                } else {
+                    visionMutex.unlock()
+                }
+            }
+            imageProxy.close()
         }
         cameraManager.startCamera()
-        spatialManager.startSensing()
-        arOverlayManager.initializeSession()
         sentinelManager.startSentinel()
         voiceCommandManager.startListening()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (allPermissionsGranted()) {
-            arOverlayManager.resume()
-            sentinelManager.startSentinel()
-            voiceCommandManager.startListening()
-        }
-    }
+    private fun processVisionFrame(bitmap: Bitmap) {
+        isVisionBusy = true
+        
+        val stableBitmap = bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false)
 
-    override fun onPause() {
-        super.onPause()
-        arOverlayManager.pause()
-        sentinelManager.stopSentinel()
-        voiceCommandManager.stopListening()
-    }
-
-    private fun runInference(bitmap: Bitmap) {
-        if (isInferenceRunning) return
-
-        lifecycleScope.launch {
-            isInferenceRunning = true
+        lifecycleScope.launch(Dispatchers.Default) {
             try {
-                val spatialContext = spatialManager.getSpatialPromptContext()
-                val prompt = "Current Context: $spatialContext. Describe this scene and identify any hazards for my path."
-                
-                // Track 1: General Scene Understanding
-                val response = gemmaManager.generateResponse(prompt, bitmap)
-                Log.d(TAG, "Inference Response: $response")
-
-                // Track 8: Social Recall (if person detected)
-                socialLensManager.recognizeAndRecall(bitmap)
-
-                // Track 5: Repair Guidance (if active)
-                if (repairAssistantManager.currentTask.value != null) {
-                    repairAssistantManager.analyzeScene(bitmap)
+                // 1. FAST PATH: Object Detection
+                val detectionResult = detectorManager.detect(stableBitmap)
+                withContext(Dispatchers.Main) {
+                    binding.overlayView.updateResults(detectionResult, stableBitmap.width, stableBitmap.height)
                 }
 
-                // Track 6: Navigation (if active)
-                if (navigationManager.targetObject.value != null) {
-                    navigationManager.processInferenceResult(response)
+                // 2. REASONING PATH: Every 8 seconds
+                val now = System.currentTimeMillis()
+                if (now - lastFullReasoningTime > 8000) {
+                    lastFullReasoningTime = now
+                    
+                    val reasoning = gemmaManager.generateResponse("Summarize the scene concisely.", stableBitmap)
+                    withContext(Dispatchers.Main) {
+                        binding.inferenceOutput.text = reasoning
+                    }
                 }
 
-                // Track 4: Periodic Memory Snapshot
-                if (System.currentTimeMillis() % 60000 < 2000) { // roughly every minute
-                    memoryRepository.recordMemory("Semantic snapshot at ${System.currentTimeMillis()}", bitmap)
-                }
+                // 3. SOCIAL RECALL
+                socialLensManager.recognizeAndRecall(stableBitmap)
 
             } catch (e: Exception) {
-                Log.e(TAG, "Inference failed", e)
+                Log.e(TAG, "Vision processing failed", e)
             } finally {
-                // Limit inference to ~1 FPS to preserve battery and thermals
-                kotlinx.coroutines.delay(1000)
-                isInferenceRunning = false
+                kotlinx.coroutines.delay(650)
+                isVisionBusy = false
+                visionMutex.unlock()
             }
         }
     }
@@ -258,15 +230,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        cameraManager.stopCamera()
-        spatialManager.stopSensing()
-        arOverlayManager.close()
-        gemmaManager.close()
-        sentinelManager.stopSentinel()
-        memoryManager.close()
-        ttsManager.release()
-        beaconManager.release()
-        voiceCommandManager.destroy()
+        if (::cameraManager.isInitialized) cameraManager.stopCamera()
+        if (::gemmaManager.isInitialized) gemmaManager.close()
+        if (::detectorManager.isInitialized) detectorManager.close()
+        if (::sentinelManager.isInitialized) sentinelManager.stopSentinel()
+        if (::memoryManager.isInitialized) memoryManager.close()
+        if (::ttsManager.isInitialized) ttsManager.release()
+        if (::beaconManager.isInitialized) beaconManager.release()
+        if (::voiceCommandManager.isInitialized) voiceCommandManager.destroy()
     }
 
     companion object {
@@ -276,7 +247,8 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.CAMERA,
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.RECORD_AUDIO
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS
         )
     }
 }
